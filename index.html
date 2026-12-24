@@ -320,6 +320,10 @@
               Phone (Optional)
               <input type="text" id="j-phone" placeholder="Mobile no." />
             </label>
+            <label class="field">
+              Order Image (Optional)
+              <input type="file" id="j-image" accept="image/*" style="padding:5px;" />
+            </label>
           </div>
 
           <div id="items-container"></div>
@@ -930,6 +934,7 @@ async function loadDaily() {
           <td class="num" style="color:${bal > 0 ? "#dc2626" : "#64748b"};font-weight:${bal > 0 ? 600 : 400}">${fmt(bal)}</td>
           <td><span class="badge ${modeClass}">${esc(modeLabel)}</span></td>
           <td style="white-space:nowrap;">
+            ${j.image_path ? `<button class="btn btn-outline btn-sm" onclick="viewJobImage('${esc(j.image_path)}', ${j.id})">Img</button>` : ""}
             <button class="btn btn-outline btn-sm" onclick="printReceipt(${j.id})">Receipt</button>
             <button class="btn btn-danger btn-sm" onclick="delItem('jobs', ${j.id})">Del</button>
           </td>
@@ -961,6 +966,20 @@ async function saveJob(e, andPrint) {
   const mode = $("j-mode").value;
   const paid = mode === "Pending" ? 0 : Math.min(parseFloat($("j-paid").value) || 0, total);
 
+  let image_path = "";
+  const fileInput = $("j-image");
+  if (fileInput && fileInput.files && fileInput.files[0]) {
+    const f = fileInput.files[0];
+    const safeName = f.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = `${currentUser.id}/${Date.now()}_${safeName}`;
+    const up = await sb.storage.from("order-images").upload(path, f);
+    if (up.error) {
+      alert("Image upload failed: " + up.error.message);
+      return;
+    }
+    image_path = path;
+  }
+
   const job = must(await sb.from("jobs").insert({
     date: getDate(),
     customer_name: customer,
@@ -971,6 +990,7 @@ async function saveJob(e, andPrint) {
     total_amount: total,
     paid_amount: paid,
     payment_mode: mode,
+    image_path,
   }).select().single());
 
   const insertedItems = must(await sb.from("job_items").insert(
@@ -1387,9 +1407,28 @@ async function exportCSV(type) {
   }
 }
 
+async function viewJobImage(path, jobId) {
+  const { data, error } = await sb.storage.from("order-images").createSignedUrl(path, 300);
+  if (error) {
+    alert(error.message);
+    return;
+  }
+  $("modal-content").innerHTML = `
+    <h3 style="margin-top:0;">Order Image — Bill #${jobId}</h3>
+    <img src="${data.signedUrl}" alt="Order image" style="max-width:100%;border-radius:8px;border:1px solid var(--border);" />
+    <div style="text-align:right;margin-top:12px;"><button class="btn btn-outline" onclick="closeModal()">Close</button></div>`;
+  $("modal-bg").classList.add("open");
+}
+
 // DELETE
 async function delItem(table, id) {
   if (!confirm("Delete this entry?")) return;
+  if (table === "jobs") {
+    const job = currentJobs.find((j) => j.id === id);
+    if (job && job.image_path) {
+      await sb.storage.from("order-images").remove([job.image_path]);
+    }
+  }
   must(await sb.from(table).delete().eq("id", id));
   refreshActiveTab();
 }
