@@ -841,11 +841,31 @@ async function loadDaily() {
   $("jobs-date-label").textContent = d;
   const machineFilter = $("filter-machine").value;
 
-  const [sum, jobs, custRows] = await Promise.all([
+  const [sum, jobs, allCustJobs, allUdharPays] = await Promise.all([
     computeSummary(d, d),
     sb.from("jobs").select("*, job_items(*)").eq("date", d).order("id", { ascending: false }).then(must),
-    sb.from("jobs").select("customer_name, customer_phone").order("id", { ascending: false }).limit(200).then(must),
+    sb.from("jobs").select("id, customer_name, customer_phone, total_amount, paid_amount").order("id", { ascending: true }).then(must),
+    sb.from("udhar_payments").select("customer_name, amount").then(must),
   ]);
+
+  // Allocate udhar_payments FIFO to each customer's unpaid jobs so Jobs table & Receipts reflect settled balances
+  const udharPool = new Map();
+  for (const p of allUdharPays) {
+    const k = p.customer_name.trim().toLowerCase();
+    udharPool.set(k, (udharPool.get(k) || 0) + Number(p.amount));
+  }
+  const jobEffective = new Map();
+  for (const aj of allCustJobs) {
+    const k = aj.customer_name.trim().toLowerCase();
+    const due = Math.max(0, Number(aj.total_amount) - Number(aj.paid_amount));
+    const pool = udharPool.get(k) || 0;
+    const applied = Math.min(due, pool);
+    if (applied > 0) udharPool.set(k, pool - applied);
+    jobEffective.set(aj.id, {
+      effPaid: +(Number(aj.paid_amount) + applied).toFixed(2),
+      viaUdhar: applied > 0,
+    });
+  }
 
   $("c-sales").textContent = fmt(sum.total_sales);
   $("c-cash").textContent = fmt(sum.cash_in);
@@ -856,7 +876,8 @@ async function loadDaily() {
   $("c-hand").className = "val " + (sum.net_cash_in_hand >= 0 ? "green" : "red");
 
   const seenCust = new Map();
-  for (const c of custRows) {
+  for (let i = allCustJobs.length - 1; i >= 0; i--) {
+    const c = allCustJobs[i];
     const k = c.customer_name.trim().toLowerCase();
     if (k && !seenCust.has(k)) seenCust.set(k, c);
   }
@@ -868,10 +889,18 @@ async function loadDaily() {
     ? jobs.filter((j) => (j.job_items || []).some((it) => it.machine === machineFilter))
     : jobs;
 
-  currentJobs = filtered;
-  $("jobs-tbody").innerHTML = filtered.length
-    ? filtered.map((j) => {
-        const bal = Math.max(0, Number(j.total_amount) - Number(j.paid_amount));
+  currentJobs = filtered.map((j) => {
+    const eff = jobEffective.get(j.id) || { effPaid: Number(j.paid_amount), viaUdhar: false };
+    return { ...j, eff_paid: eff.effPaid, via_udhar: eff.viaUdhar };
+  });
+
+  $("jobs-tbody").innerHTML = currentJobs.length
+    ? currentJobs.map((j) => {
+        const tot = Number(j.total_amount);
+        const effPaid = j.eff_paid;
+        const bal = Math.max(0, +(tot - effPaid).toFixed(2));
+        const modeLabel = bal <= 0.01 ? (j.payment_mode === "Pending" ? "Paid" : j.payment_mode) : (effPaid > 0 ? "Partial" : "Pending");
+        const modeClass = bal <= 0.01 ? "b-Paid" : (effPaid > 0 ? "b-Flex" : "b-Pending");
         const items = j.job_items && j.job_items.length ? j.job_items : [{ machine: j.machine, description: j.description, qty_info: j.qty_info, amount: j.total_amount }];
         const machineBadges = items.map((it) => `<span class="badge b-${esc(it.machine)}">${esc(it.machine)}</span>`).join(" ");
         const descHtml = items.length > 1
@@ -886,10 +915,10 @@ async function loadDaily() {
           <td>${machineBadges}</td>
           <td>${descHtml}</td>
           <td>${qtyHtml}</td>
-          <td class="num">${fmt(j.total_amount)}</td>
-          <td class="num">${fmt(j.paid_amount)}</td>
+          <td class="num">${fmt(tot)}</td>
+          <td class="num">${fmt(effPaid)}${j.via_udhar ? `<br><small style="color:#059669">incl. udhar</small>` : ""}</td>
           <td class="num" style="color:${bal > 0 ? "#dc2626" : "#64748b"};font-weight:${bal > 0 ? 600 : 400}">${fmt(bal)}</td>
-          <td><span class="badge ${j.payment_mode === "Pending" ? "b-Pending" : "b-Paid"}">${esc(j.payment_mode)}</span></td>
+          <td><span class="badge ${modeClass}">${esc(modeLabel)}</span></td>
           <td style="white-space:nowrap;">
             <button class="btn btn-outline btn-sm" onclick="printReceipt(${j.id})">Receipt</button>
             <button class="btn btn-danger btn-sm" onclick="delItem('jobs', ${j.id})">Del</button>
@@ -1374,7 +1403,8 @@ function printReceipt(id) {
 }
 
 function printReceiptObj(j) {
-  const bal = Math.max(0, Number(j.total_amount) - Number(j.paid_amount));
+  const paidAmt = j.eff_paid !== undefined ? j.eff_paid : Number(j.paid_amount);
+  const bal = Math.max(0, +(Number(j.total_amount) - paidAmt).toFixed(2));
   const items = j.job_items && j.job_items.length ? j.job_items : [{ machine: j.machine, description: j.description, qty_info: j.qty_info, amount: j.total_amount }];
   const rowsHtml = items.map((it, idx) => `
     <tr>
@@ -1424,7 +1454,7 @@ function printReceiptObj(j) {
             <span>Total Bill:</span><strong>${fmt(j.total_amount)}</strong>
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:#475569;">
-            <span>Paid (${esc(j.payment_mode)}):</span><span>${fmt(j.paid_amount)}</span>
+            <span>Paid (${esc(j.via_udhar ? "incl. Udhar" : j.payment_mode)}):</span><span>${fmt(paidAmt)}</span>
           </div>
           <div style="display:flex;justify-content:space-between;border-top:1px solid #cbd5e1;padding-top:6px;font-size:15px;">
             <strong>Balance Due:</strong><strong style="color:${bal > 0 ? "#dc2626" : "#059669"};">${fmt(bal)}</strong>
