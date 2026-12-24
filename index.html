@@ -584,11 +584,13 @@
         </div>
         <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
           <label class="field" style="min-width:220px;">Regular Customer Statement
-            <input type="text" id="r-customer" list="report-customer-list" placeholder="Type or select customer name" />
+            <input type="text" id="r-customer" list="report-customer-list" placeholder="Type or select customer name" onchange="viewCustomerStatement()" />
             <datalist id="report-customer-list"></datalist>
           </label>
+          <button class="btn btn-outline" onclick="viewCustomerStatement()">View Statement</button>
           <button class="btn btn-primary" onclick="exportCustomerCSV()">Download Customer Excel/CSV</button>
         </div>
+        <div id="r-cust-preview" style="margin-top:14px;"></div>
       </div>
     </section>
   </main>
@@ -1198,26 +1200,20 @@ async function loadReport() {
   $("report-customer-list").innerHTML = uniq.map((n) => `<option value="${esc(n)}"></option>`).join("");
 }
 
-async function exportCustomerCSV() {
-  const name = $("r-customer").value.trim();
-  if (!name) {
-    alert("Please enter or select a customer name.");
-    return;
-  }
-  const s = $("r-start").value, e = $("r-end").value;
+async function getCustomerRows(name, s, e) {
   const [jobs, pays] = await Promise.all([
     sb.from("jobs").select("id,date,customer_name,machine,description,qty_info,total_amount,paid_amount,payment_mode").ilike("customer_name", name).gte("date", s).lte("date", e).order("date", { ascending: true }).then(must),
     sb.from("udhar_payments").select("date,amount,payment_mode,note").ilike("customer_name", name).gte("date", s).lte("date", e).order("date", { ascending: true }).then(must),
   ]);
-  const rows = [
+  return [
     ...jobs.map((j) => ({
       date: j.date,
       type: "Job Bill #" + j.id,
       machine: j.machine,
       description: j.description,
       qty_info: j.qty_info,
-      billed: j.total_amount,
-      paid: j.paid_amount,
+      billed: Number(j.total_amount),
+      paid: Number(j.paid_amount),
       mode: j.payment_mode,
     })),
     ...pays.map((p) => ({
@@ -1227,17 +1223,66 @@ async function exportCustomerCSV() {
       description: p.note || "Balance received",
       qty_info: "-",
       billed: 0,
-      paid: p.amount,
+      paid: Number(p.amount),
       mode: p.payment_mode,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
+}
 
+async function viewCustomerStatement() {
+  const name = $("r-customer").value.trim();
+  const box = $("r-cust-preview");
+  if (!name) {
+    box.innerHTML = "";
+    return;
+  }
+  const s = $("r-start").value, e = $("r-end").value;
+  const rows = await getCustomerRows(name, s, e);
+  if (!rows.length) {
+    box.innerHTML = `<div style="color:#64748b;font-size:13px;">No records found for <strong>${esc(name)}</strong> between ${s} and ${e}.</div>`;
+    return;
+  }
+  const totBilled = rows.reduce((acc, r) => acc + r.billed, 0);
+  const totPaid = rows.reduce((acc, r) => acc + r.paid, 0);
+  const bal = +(totBilled - totPaid).toFixed(2);
+  box.innerHTML = `
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;">
+      <div><strong>${esc(name)}</strong> (${s} to ${e})</div>
+      <div>Total Billed: <strong>${fmt(totBilled)}</strong></div>
+      <div>Total Paid: <strong style="color:var(--green)">${fmt(totPaid)}</strong></div>
+      <div>Balance: <strong style="color:${bal > 0 ? "var(--red)" : "var(--green)"}">${fmt(bal)}</strong></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Type</th><th>Machine</th><th>Description</th><th>Qty</th><th class="num">Billed</th><th class="num">Paid</th><th>Mode</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr>
+          <td>${r.date}</td>
+          <td>${esc(r.type)}</td>
+          <td>${r.machine !== "-" ? `<span class="badge b-${esc(r.machine)}">${esc(r.machine)}</span>` : "-"}</td>
+          <td>${esc(r.description)}</td>
+          <td>${esc(r.qty_info)}</td>
+          <td class="num">${fmt(r.billed)}</td>
+          <td class="num">${fmt(r.paid)}</td>
+          <td>${esc(r.mode)}</td>
+        </tr>`).join("")}</tbody>
+      </table>
+    </div>`;
+}
+
+async function exportCustomerCSV() {
+  const name = $("r-customer").value.trim();
+  if (!name) {
+    alert("Please enter or select a customer name.");
+    return;
+  }
+  const s = $("r-start").value, e = $("r-end").value;
+  const rows = await getCustomerRows(name, s, e);
   if (!rows.length) {
     alert(`No records found for "${name}" between ${s} and ${e}.`);
     return;
   }
-  const totBilled = rows.reduce((acc, r) => acc + Number(r.billed), 0);
-  const totPaid = rows.reduce((acc, r) => acc + Number(r.paid), 0);
+  const totBilled = rows.reduce((acc, r) => acc + r.billed, 0);
+  const totPaid = rows.reduce((acc, r) => acc + r.paid, 0);
   rows.push({
     date: "TOTAL",
     type: "",
