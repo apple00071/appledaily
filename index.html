@@ -298,15 +298,6 @@
   <main class="no-print">
     <!-- TAB 1: DAILY REGISTER -->
     <section id="tab-daily" class="tab active">
-      <div class="cards">
-        <div class="card"><div class="label">Today's Sales</div><div class="val blue" id="c-sales">₹0</div></div>
-        <div class="card"><div class="label">Cash In (Jobs + Udhar)</div><div class="val green" id="c-cash">₹0</div></div>
-        <div class="card"><div class="label">UPI / Bank In</div><div class="val green" id="c-digital">₹0</div></div>
-        <div class="card"><div class="label">Pending (Today's Jobs)</div><div class="val amber" id="c-pending">₹0</div></div>
-        <div class="card"><div class="label">Today's Expenses</div><div class="val red" id="c-exp">₹0</div></div>
-        <div class="card"><div class="label">Net Cash in Hand</div><div class="val" id="c-hand">₹0</div></div>
-      </div>
-
       <div class="cards" id="order-status-cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">
         <div class="card" style="cursor:pointer;" onclick="setStatusFilter('')"><div class="label">Orders Today</div><div class="val" id="st-total">0</div></div>
         <div class="card" style="cursor:pointer;" onclick="setStatusFilter('Order Taken')"><div class="label">Order Taken</div><div class="val blue" id="st-taken">0</div></div>
@@ -898,8 +889,7 @@ async function loadDaily() {
   const machineFilter = $("filter-machine").value;
   const statusFilter = $("filter-status").value;
 
-  const [sum, jobs, allCustJobs, allUdharPays] = await Promise.all([
-    computeSummary(d, d),
+  const [jobs, allCustJobs, allUdharPays] = await Promise.all([
     sb.from("jobs").select("*, job_items(*)").eq("date", d).order("id", { ascending: false }).then(must),
     sb.from("jobs").select("id, customer_name, customer_phone, total_amount, paid_amount").order("id", { ascending: true }).then(must),
     sb.from("udhar_payments").select("customer_name, amount").then(must),
@@ -923,14 +913,6 @@ async function loadDaily() {
       viaUdhar: applied > 0,
     });
   }
-
-  $("c-sales").textContent = fmt(sum.total_sales);
-  $("c-cash").textContent = fmt(sum.cash_in);
-  $("c-digital").textContent = fmt(sum.digital_in);
-  $("c-pending").textContent = fmt(sum.pending_from_period);
-  $("c-exp").textContent = fmt(sum.total_expenses);
-  $("c-hand").textContent = fmt(sum.net_cash_in_hand);
-  $("c-hand").className = "val " + (sum.net_cash_in_hand >= 0 ? "green" : "red");
 
   const seenCust = new Map();
   for (let i = allCustJobs.length - 1; i >= 0; i--) {
