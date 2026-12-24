@@ -307,6 +307,15 @@
         <div class="card"><div class="label">Net Cash in Hand</div><div class="val" id="c-hand">₹0</div></div>
       </div>
 
+      <div class="cards" id="order-status-cards" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">
+        <div class="card" style="cursor:pointer;" onclick="setStatusFilter('')"><div class="label">Orders Today</div><div class="val" id="st-total">0</div></div>
+        <div class="card" style="cursor:pointer;" onclick="setStatusFilter('Order Taken')"><div class="label">Order Taken</div><div class="val blue" id="st-taken">0</div></div>
+        <div class="card" style="cursor:pointer;" onclick="setStatusFilter('Printing')"><div class="label">Printing</div><div class="val amber" id="st-printing">0</div></div>
+        <div class="card" style="cursor:pointer;" onclick="setStatusFilter('Binding / Finishing')"><div class="label">Binding / Finishing</div><div class="val amber" id="st-binding">0</div></div>
+        <div class="card" style="cursor:pointer;" onclick="setStatusFilter('Ready')"><div class="label">Ready</div><div class="val green" id="st-ready">0</div></div>
+        <div class="card" style="cursor:pointer;" onclick="setStatusFilter('Delivered')"><div class="label">Delivered</div><div class="val green" id="st-delivered">0</div></div>
+      </div>
+
       <div class="panel">
         <h2>Quick Job Entry</h2>
         <form id="job-form" onsubmit="saveJob(event, false)">
@@ -350,6 +359,16 @@
               Paid Now (₹)
               <input type="number" step="0.01" min="0" id="j-paid" required />
             </label>
+            <label class="field">
+              Order Status
+              <select id="j-status">
+                <option value="Order Taken">Order Taken</option>
+                <option value="Printing">Printing</option>
+                <option value="Binding / Finishing">Binding / Finishing</option>
+                <option value="Ready">Ready</option>
+                <option value="Delivered">Delivered</option>
+              </select>
+            </label>
             <div style="display:flex;gap:6px;">
               <button type="submit" class="btn btn-primary" style="flex:1;">Save Job</button>
               <button type="button" class="btn btn-outline" onclick="saveJob(event, true)">Save &amp; Print</button>
@@ -359,15 +378,25 @@
       </div>
 
       <div class="panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
           <h2 style="margin:0;">Jobs on <span id="jobs-date-label"></span></h2>
-          <select id="filter-machine" onchange="loadDaily()" style="width:auto;padding:5px 8px;font-size:13px;">
-            <option value="">All Machines</option>
-            <option value="Konica">Konica</option>
-            <option value="Riso">Riso</option>
-            <option value="Flex">Flex</option>
-            <option value="Other">Other</option>
-          </select>
+          <div style="display:flex;gap:8px;">
+            <select id="filter-status" onchange="loadDaily()" style="width:auto;padding:5px 8px;font-size:13px;">
+              <option value="">All Statuses</option>
+              <option value="Order Taken">Order Taken</option>
+              <option value="Printing">Printing</option>
+              <option value="Binding / Finishing">Binding / Finishing</option>
+              <option value="Ready">Ready</option>
+              <option value="Delivered">Delivered</option>
+            </select>
+            <select id="filter-machine" onchange="loadDaily()" style="width:auto;padding:5px 8px;font-size:13px;">
+              <option value="">All Machines</option>
+              <option value="Konica">Konica</option>
+              <option value="Riso">Riso</option>
+              <option value="Flex">Flex</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -381,7 +410,8 @@
                 <th class="num">Total</th>
                 <th class="num">Paid</th>
                 <th class="num">Balance</th>
-                <th>Mode</th>
+                <th>Payment</th>
+                <th>Order Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -850,10 +880,23 @@ async function computeSummary(start, end) {
 }
 
 // DAILY REGISTER
+const ORDER_STATUSES = ["Order Taken", "Printing", "Binding / Finishing", "Ready", "Delivered"];
+
+function setStatusFilter(s) {
+  $("filter-status").value = s;
+  loadDaily();
+}
+
+async function updateJobStatus(id, status) {
+  must(await sb.from("jobs").update({ status }).eq("id", id));
+  loadDaily();
+}
+
 async function loadDaily() {
   const d = getDate();
   $("jobs-date-label").textContent = d;
   const machineFilter = $("filter-machine").value;
+  const statusFilter = $("filter-status").value;
 
   const [sum, jobs, allCustJobs, allUdharPays] = await Promise.all([
     computeSummary(d, d),
@@ -899,9 +942,24 @@ async function loadDaily() {
     .map((c) => `<option value="${esc(c.customer_name)}">${esc(c.customer_phone)}</option>`)
     .join("");
 
-  const filtered = machineFilter
-    ? jobs.filter((j) => (j.job_items || []).some((it) => it.machine === machineFilter))
-    : jobs;
+  // Update non-money order status counts for today
+  const counts = { "Order Taken": 0, "Printing": 0, "Binding / Finishing": 0, "Ready": 0, "Delivered": 0 };
+  for (const j of jobs) {
+    const st = j.status || "Order Taken";
+    if (counts[st] !== undefined) counts[st] += 1;
+  }
+  $("st-total").textContent = jobs.length;
+  $("st-taken").textContent = counts["Order Taken"];
+  $("st-printing").textContent = counts["Printing"];
+  $("st-binding").textContent = counts["Binding / Finishing"];
+  $("st-ready").textContent = counts["Ready"];
+  $("st-delivered").textContent = counts["Delivered"];
+
+  const filtered = jobs.filter((j) => {
+    if (machineFilter && !(j.job_items || []).some((it) => it.machine === machineFilter)) return false;
+    if (statusFilter && (j.status || "Order Taken") !== statusFilter) return false;
+    return true;
+  });
 
   currentJobs = filtered.map((j) => {
     const eff = jobEffective.get(j.id) || { effPaid: Number(j.paid_amount), viaUdhar: false };
@@ -923,6 +981,8 @@ async function loadDaily() {
         const qtyHtml = items.length > 1
           ? items.map((it) => `<div><small>${esc(it.qty_info || "-")}</small></div>`).join("")
           : esc(j.qty_info);
+        const curStatus = j.status || "Order Taken";
+        const statusOpts = ORDER_STATUSES.map((s) => `<option value="${s}"${s === curStatus ? " selected" : ""}>${s}</option>`).join("");
         return `<tr>
           <td>${j.id}</td>
           <td><strong>${esc(j.customer_name)}</strong>${j.customer_phone ? `<br><small style="color:#64748b">${esc(j.customer_phone)}</small>` : ""}</td>
@@ -933,6 +993,7 @@ async function loadDaily() {
           <td class="num">${fmt(effPaid)}${j.via_udhar ? `<br><small style="color:#059669">incl. udhar</small>` : ""}</td>
           <td class="num" style="color:${bal > 0 ? "#dc2626" : "#64748b"};font-weight:${bal > 0 ? 600 : 400}">${fmt(bal)}</td>
           <td><span class="badge ${modeClass}">${esc(modeLabel)}</span></td>
+          <td><select onchange="updateJobStatus(${j.id}, this.value)" style="padding:4px 6px;font-size:12px;width:auto;">${statusOpts}</select></td>
           <td style="white-space:nowrap;">
             ${j.image_path ? `<button class="btn btn-outline btn-sm" onclick="viewJobImage('${esc(j.image_path)}', ${j.id})">Img</button>` : ""}
             <button class="btn btn-outline btn-sm" onclick="printReceipt(${j.id})">Receipt</button>
@@ -940,7 +1001,7 @@ async function loadDaily() {
           </td>
         </tr>`;
       }).join("")
-    : `<tr><td colspan="10" style="text-align:center;color:#64748b;padding:20px;">No jobs recorded for ${d}</td></tr>`;
+    : `<tr><td colspan="11" style="text-align:center;color:#64748b;padding:20px;">No jobs recorded for ${d}</td></tr>`;
 }
 
 async function saveJob(e, andPrint) {
@@ -990,6 +1051,7 @@ async function saveJob(e, andPrint) {
     total_amount: total,
     paid_amount: paid,
     payment_mode: mode,
+    status: $("j-status").value,
     image_path,
   }).select().single());
 
