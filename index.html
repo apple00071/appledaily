@@ -1049,35 +1049,72 @@ async function loadCounters() {
       }).join("")
     : `<div style="color:#64748b;font-size:13px;">No live sync yet. Run <code>shop_sync.py</code> on your shop PC to stream Konica, Riso &amp; Flex readings here.</div>`;
 
-  $("counters-tbody").innerHTML = rows.length
-    ? rows.map((r) => {
-        const hasClose = r.closing !== null && r.closing !== undefined;
-        const usage = hasClose ? +(Number(r.closing) - Number(r.opening)).toFixed(2) : "-";
+  // Group counter rows by (date, machine) so all metrics for one machine on one date appear together
+  const grouped = new Map();
+  for (const r of rows) {
+    const key = `${r.date}|${r.machine}`;
+    if (!grouped.has(key)) grouped.set(key, { date: r.date, machine: r.machine, items: [], note: r.note || "" });
+    const g = grouped.get(key);
+    g.items.push(r);
+    if (!g.note && r.note) g.note = r.note;
+  }
+
+  $("counters-tbody").innerHTML = grouped.size
+    ? [...grouped.values()].map((g) => {
+        const order = METRICS[g.machine] || [];
+        g.items.sort((a, b) => (order.indexOf(a.metric) === -1 ? 99 : order.indexOf(a.metric)) - (order.indexOf(b.metric) === -1 ? 99 : order.indexOf(b.metric)));
+        const hasPending = g.items.some((r) => r.closing === null || r.closing === undefined);
+        const ids = g.items.map((r) => r.id).join(",");
+        const metricHtml = g.items.map((r) => `<div style="padding:2px 0;font-weight:500;">${esc(r.metric)}</div>`).join("");
+        const openHtml = g.items.map((r) => `<div style="padding:2px 0;">${r.opening}</div>`).join("");
+        const closeHtml = g.items.map((r) => {
+          const hasClose = r.closing !== null && r.closing !== undefined;
+          return `<div style="padding:2px 0;">${hasClose ? r.closing : `<span style="color:var(--amber);font-weight:600;">Pending</span>`}</div>`;
+        }).join("");
+        const usageHtml = g.items.map((r) => {
+          const hasClose = r.closing !== null && r.closing !== undefined;
+          return `<div style="padding:2px 0;"><strong>${hasClose ? +(Number(r.closing) - Number(r.opening)).toFixed(2) : "-"}</strong></div>`;
+        }).join("");
+
         return `<tr>
-          <td>${r.date}</td>
-          <td><span class="badge b-${esc(r.machine)}">${esc(r.machine)}</span></td>
-          <td>${esc(r.metric)}</td>
-          <td class="num">${r.opening}</td>
-          <td class="num">${hasClose ? r.closing : `<span style="color:var(--amber);font-weight:600;">Pending</span>`}</td>
-          <td class="num"><strong>${usage}</strong></td>
-          <td>${esc(r.note)}</td>
-          <td style="white-space:nowrap;">
-            ${!hasClose ? `<button class="btn btn-green btn-sm" onclick="fillClosingRow('${esc(r.machine)}','${esc(r.metric)}',${r.opening})">Add Closing</button>` : ""}
-            <button class="btn btn-danger btn-sm" onclick="delItem('machine_counters', ${r.id})">Del</button>
+          <td style="vertical-align:top;">${g.date}</td>
+          <td style="vertical-align:top;"><span class="badge b-${esc(g.machine)}">${esc(g.machine)}</span></td>
+          <td>${metricHtml}</td>
+          <td class="num">${openHtml}</td>
+          <td class="num">${closeHtml}</td>
+          <td class="num">${usageHtml}</td>
+          <td style="vertical-align:top;">${esc(g.note)}</td>
+          <td style="white-space:nowrap;vertical-align:top;">
+            <button class="btn btn-${hasPending ? "green" : "outline"} btn-sm" onclick="fillMachineClosing('${g.date}','${esc(g.machine)}')">${hasPending ? "Add Closing" : "Edit"}</button>
+            <button class="btn btn-danger btn-sm" onclick="delMachineCounters('${ids}')">Del</button>
           </td>
         </tr>`;
       }).join("")
     : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No counter readings for ${d}</td></tr>`;
 }
 
-function fillClosingRow(machine, metric, opening) {
+async function fillMachineClosing(date, machine) {
   $("cnt-machine").value = ["Konica", "Riso", "Flex"].includes(machine) ? machine : "Konica";
   renderCounterInputs();
-  const row = [...$("cnt-rows").querySelectorAll(".cnt-row")].find((r) => r.dataset.metric === metric);
-  if (row) {
-    row.querySelector(".cnt-open").value = opening;
-    row.querySelector(".cnt-close").focus();
+  const rows = must(await sb.from("machine_counters").select("*").eq("date", date).eq("machine", machine));
+  const byMetric = new Map(rows.map((r) => [r.metric, r]));
+  let firstClose = null;
+  for (const row of $("cnt-rows").querySelectorAll(".cnt-row")) {
+    const prev = byMetric.get(row.dataset.metric);
+    if (prev) {
+      row.querySelector(".cnt-open").value = prev.opening;
+      if (prev.closing !== null && prev.closing !== undefined) row.querySelector(".cnt-close").value = prev.closing;
+      else if (!firstClose) firstClose = row.querySelector(".cnt-close");
+    }
   }
+  if (firstClose) firstClose.focus();
+}
+
+async function delMachineCounters(idsCsv) {
+  if (!confirm("Delete all readings for this machine on this date?")) return;
+  const ids = idsCsv.split(",").map(Number).filter(Boolean);
+  must(await sb.from("machine_counters").delete().in("id", ids));
+  loadCounters();
 }
 
 function useLiveReading(machine, metric, val) {
