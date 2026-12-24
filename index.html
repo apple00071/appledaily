@@ -256,22 +256,19 @@
 </head>
 <body>
 
-<!-- LOGIN / SIGNUP SCREEN -->
+<!-- LOGIN SCREEN -->
 <div id="auth-screen" class="auth-wrap no-print">
   <div class="auth-card">
-    <h1>Print Shop Accounts</h1>
-    <p>Sign in to manage Konica, Riso &amp; Flex daily accounts from anywhere.</p>
+    <h1>Apple Graphics</h1>
+    <p>Sign in to manage Konica, Riso &amp; Flex daily accounts.</p>
     <form onsubmit="handleAuth(event, 'login')" style="display:flex;flex-direction:column;gap:12px;">
       <label class="field">Email
         <input type="email" id="auth-email" required placeholder="you@example.com" />
       </label>
       <label class="field">Password
-        <input type="password" id="auth-pass" required minlength="6" placeholder="Min 6 characters" />
+        <input type="password" id="auth-pass" required minlength="6" placeholder="Password" />
       </label>
-      <div style="display:flex;gap:8px;margin-top:4px;">
-        <button type="submit" class="btn btn-primary" style="flex:1;">Sign In</button>
-        <button type="button" class="btn btn-outline" style="flex:1;" onclick="handleAuth(event, 'signup')">Create Account</button>
-      </div>
+      <button type="submit" class="btn btn-primary" style="margin-top:4px;">Sign In</button>
     </form>
     <div id="auth-msg" class="auth-msg"></div>
   </div>
