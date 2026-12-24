@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Print Shop Daily Accounts</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --green: #059669;
+      --red: #dc2626;
+      --amber: #d97706;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .hidden { display: none !important; }
+
+    /* Auth Screen */
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+    .auth-card h1 { margin: 0 0 6px; font-size: 20px; }
+    .auth-card p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+    .auth-msg { font-size: 13px; margin-top: 10px; padding: 8px 10px; border-radius: 6px; display: none; }
+    .auth-msg.err { display: block; background: #fee2e2; color: #b91c1c; }
+    .auth-msg.ok { display: block; background: #dcfce7; color: #15803d; }
+
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .header-controls input[type="date"] {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #fff;
+      font-size: 13px;
+      width: auto;
+    }
+    nav {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    nav button {
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    nav button.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+    main { max-width: 1180px; margin: 18px auto; padding: 0 16px 40px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .card .val { font-size: 20px; font-weight: 700; }
+    .val.green { color: var(--green); }
+    .val.red { color: var(--red); }
+    .val.amber { color: var(--amber); }
+    .val.blue { color: var(--primary); }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
+    input, select {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--text);
+      background: #fff;
+      width: 100%;
+    }
+    input:focus, select:focus { outline: 2px solid #bfdbfe; border-color: var(--primary); }
+
+    .btn {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-sm { padding: 4px 8px; font-size: 12px; }
+    .btn-danger { background: #fee2e2; color: var(--red); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; background: #f8fafc; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .table-wrap { overflow-x: auto; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .b-Konica { background: #dbeafe; color: #1d4ed8; }
+    .b-Riso { background: #d1fae5; color: #047857; }
+    .b-Flex { background: #fef3c7; color: #b45309; }
+    .b-Other { background: #e2e8f0; color: #475569; }
+    .b-Pending { background: #fee2e2; color: #b91c1c; }
+    .b-Paid { background: #dcfce7; color: #15803d; }
+
+    .item-block {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #f8fafc;
+    }
+    .item-row {
+      display: grid;
+      grid-template-columns: 145px 1.4fr 1.2fr 120px 34px;
+      gap: 8px;
+      align-items: end;
+    }
+    @media (max-width: 720px) {
+      .item-row { grid-template-columns: 1fr 1fr; }
+    }
+    .flex-helper {
+      display: none;
+      margin-top: 8px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 6px;
+      padding: 8px;
+      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      align-items: end;
+    }
+    .flex-helper.show { display: grid; }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 10px;
+      max-width: 520px;
+      width: 100%;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    #receipt-area { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-area, #receipt-area * { visibility: visible; }
+      #receipt-area {
+        display: block;
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        max-width: 380px;
+        padding: 12px;
+        font-family: monospace, sans-serif;
+        font-size: 13px;
+        color: #000;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- LOGIN / SIGNUP SCREEN -->
+<div id="auth-screen" class="auth-wrap no-print">
+  <div class="auth-card">
+    <h1>Print Shop Accounts</h1>
+    <p>Sign in to manage Konica, Riso &amp; Flex daily accounts from anywhere.</p>
+    <form onsubmit="handleAuth(event, 'login')" style="display:flex;flex-direction:column;gap:12px;">
+      <label class="field">Email
+        <input type="email" id="auth-email" required placeholder="you@example.com" />
+      </label>
+      <label class="field">Password
+        <input type="password" id="auth-pass" required minlength="6" placeholder="Min 6 characters" />
+      </label>
+      <div style="display:flex;gap:8px;margin-top:4px;">
+        <button type="submit" class="btn btn-primary" style="flex:1;">Sign In</button>
+        <button type="button" class="btn btn-outline" style="flex:1;" onclick="handleAuth(event, 'signup')">Create Account</button>
+      </div>
+    </form>
+    <div id="auth-msg" class="auth-msg"></div>
+  </div>
+</div>
+
+<!-- PROTECTED APP SHELL -->
+<div id="app-shell" class="hidden">
+  <header class="no-print">
+    <h1 id="header-shop-name">Print Shop Daily Accounts</h1>
+    <div class="header-controls">
+      <label style="font-size:12px;color:#cbd5e1;">Working Date:</label>
+      <input type="date" id="work-date" />
+      <button class="btn btn-outline btn-sm" onclick="openSettings()">Shop Settings</button>
+      <span id="user-email-badge" style="font-size:12px;color:#94a3b8;"></span>
+      <button class="btn btn-danger btn-sm" onclick="signOut()">Sign Out</button>
+    </div>
+  </header>
+
+  <nav class="no-print">
+    <button class="active" data-tab="daily">Daily Register</button>
+    <button data-tab="counters">Machine Counters</button>
+    <button data-tab="udhar">Udhar / Pending</button>
+    <button data-tab="expenses">Expenses</button>
+    <button data-tab="reports">Reports &amp; Export</button>
+  </nav>
+
+  <main class="no-print">
+    <!-- TAB 1: DAILY REGISTER -->
+    <section id="tab-daily" class="tab active">
+      <div class="cards">
+        <div class="card"><div class="label">Today's Sales</div><div class="val blue" id="c-sales">₹0</div></div>
+        <div class="card"><div class="label">Cash In (Jobs + Udhar)</div><div class="val green" id="c-cash">₹0</div></div>
+        <div class="card"><div class="label">UPI / Bank In</div><div class="val green" id="c-digital">₹0</div></div>
+        <div class="card"><div class="label">Pending (Today's Jobs)</div><div class="val amber" id="c-pending">₹0</div></div>
+        <div class="card"><div class="label">Today's Expenses</div><div class="val red" id="c-exp">₹0</div></div>
+        <div class="card"><div class="label">Net Cash in Hand</div><div class="val" id="c-hand">₹0</div></div>
+      </div>
+
+      <div class="panel">
+        <h2>Quick Job Entry</h2>
+        <form id="job-form" onsubmit="saveJob(event, false)">
+          <div class="form-grid" style="margin-bottom:10px;">
+            <label class="field">
+              Customer Name
+              <input type="text" id="j-customer" list="customer-list" placeholder="Walk-in / Name" required />
+              <datalist id="customer-list"></datalist>
+            </label>
+            <label class="field">
+              Phone (Optional)
+              <input type="text" id="j-phone" placeholder="Mobile no." />
+            </label>
+          </div>
+
+          <div id="items-container"></div>
+
+          <div style="margin-bottom:12px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="addItemRow()">+ Add Another Item</button>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              Total Bill (₹)
+              <input type="number" step="0.01" min="0" id="j-total" oninput="syncPaid()" required />
+            </label>
+            <label class="field">
+              Payment Mode
+              <select id="j-mode" onchange="onModeChange()">
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="Bank">Bank</option>
+                <option value="Pending">Pending (Udhar)</option>
+              </select>
+            </label>
+            <label class="field">
+              Paid Now (₹)
+              <input type="number" step="0.01" min="0" id="j-paid" required />
+            </label>
+            <div style="display:flex;gap:6px;">
+              <button type="submit" class="btn btn-primary" style="flex:1;">Save Job</button>
+              <button type="button" class="btn btn-outline" onclick="saveJob(event, true)">Save &amp; Print</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;">Jobs on <span id="jobs-date-label"></span></h2>
+          <select id="filter-machine" onchange="loadDaily()" style="width:auto;padding:5px 8px;font-size:13px;">
+            <option value="">All Machines</option>
+            <option value="Konica">Konica</option>
+            <option value="Riso">Riso</option>
+            <option value="Flex">Flex</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Customer</th>
+                <th>Machine</th>
+                <th>Description</th>
+                <th>Qty</th>
+                <th class="num">Total</th>
+                <th class="num">Paid</th>
+                <th class="num">Balance</th>
+                <th>Mode</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="jobs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MACHINE COUNTERS -->
+    <section id="tab-counters" class="tab">
+      <div class="panel">
+        <h2>Log Daily Machine Counter</h2>
+        <form id="counter-form" class="form-grid" onsubmit="saveCounter(event)">
+          <label class="field">
+            Machine
+            <select id="cnt-machine" onchange="updateMetricOptions()">
+              <option value="Konica">Konica</option>
+              <option value="Riso">Riso</option>
+              <option value="Flex">Flex</option>
+            </select>
+          </label>
+          <label class="field">
+            Meter / Metric
+            <select id="cnt-metric"></select>
+          </label>
+          <label class="field">
+            Opening Reading
+            <input type="number" step="0.01" min="0" id="cnt-open" required />
+          </label>
+          <label class="field">
+            Closing Reading
+            <input type="number" step="0.01" min="0" id="cnt-close" required />
+          </label>
+          <label class="field">
+            Note
+            <input type="text" id="cnt-note" placeholder="Optional note" />
+          </label>
+          <button type="submit" class="btn btn-primary">Save Reading</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Counter Readings</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Machine</th>
+                <th>Metric</th>
+                <th class="num">Opening</th>
+                <th class="num">Closing</th>
+                <th class="num">Usage</th>
+                <th>Note</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="counters-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: UDHAR / PENDING -->
+    <section id="tab-udhar" class="tab">
+      <div class="cards">
+        <div class="card"><div class="label">Total Market Udhar (Pending)</div><div class="val red" id="u-total">₹0</div></div>
+        <div class="card"><div class="label">Customers with Balance</div><div class="val" id="u-count">0</div></div>
+      </div>
+      <div class="panel">
+        <h2>Customer Udhar Ledger</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th class="num">Total Billed</th>
+                <th class="num">Total Paid</th>
+                <th class="num">Pending Balance</th>
+                <th>Last Activity</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="udhar-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: EXPENSES -->
+    <section id="tab-expenses" class="tab">
+      <div class="panel">
+        <h2>Add Shop Expense</h2>
+        <form id="expense-form" class="form-grid" onsubmit="saveExpense(event)">
+          <label class="field">
+            Category
+            <select id="e-cat">
+              <option value="Paper / Media">Paper / Media</option>
+              <option value="Ink / Toner / Master">Ink / Toner / Master</option>
+              <option value="Flex Roll / Solvent">Flex Roll / Solvent</option>
+              <option value="Electricity / Rent">Electricity / Rent</option>
+              <option value="Salary">Salary</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Tea / Misc">Tea / Misc</option>
+              <option value="Other">Other</option>
+            </select>
+          </label>
+          <label class="field">
+            Description
+            <input type="text" id="e-desc" placeholder="Details" />
+          </label>
+          <label class="field">
+            Amount (₹)
+            <input type="number" step="0.01" min="0.01" id="e-amount" required />
+          </label>
+          <label class="field">
+            Paid Via
+            <select id="e-mode">
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Bank">Bank</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary">Add Expense</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Expenses on <span id="exp-date-label"></span></h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Mode</th>
+                <th class="num">Amount</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="exp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: REPORTS & EXPORT -->
+    <section id="tab-reports" class="tab">
+      <div class="panel">
+        <h2>Report Period</h2>
+        <div class="form-grid">
+          <label class="field">From<input type="date" id="r-start" /></label>
+          <label class="field">To<input type="date" id="r-end" /></label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="loadReport()">View Report</button>
+            <button class="btn btn-outline" onclick="setThisMonth()">This Month</button>
+            <button class="btn btn-outline" onclick="setTodayReport()">Today</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="cards">
+        <div class="card"><div class="label">Total Revenue</div><div class="val blue" id="r-sales">₹0</div></div>
+        <div class="card"><div class="label">Total Expenses</div><div class="val red" id="r-exp">₹0</div></div>
+        <div class="card"><div class="label">Net Profit</div><div class="val green" id="r-profit">₹0</div></div>
+        <div class="card"><div class="label">Cash Collected</div><div class="val" id="r-cash">₹0</div></div>
+        <div class="card"><div class="label">UPI / Bank Collected</div><div class="val" id="r-digital">₹0</div></div>
+        <div class="card"><div class="label">Unpaid in Period</div><div class="val amber" id="r-pending">₹0</div></div>
+      </div>
+
+      <div class="panel">
+        <h2>Machine-Wise Breakdown</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Machine</th><th class="num">Items</th><th class="num">Revenue</th></tr>
+            </thead>
+            <tbody id="r-machine-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Export to Excel / CSV</h2>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-outline" onclick="exportCSV('jobs')">Download Jobs CSV</button>
+          <button class="btn btn-outline" onclick="exportCSV('expenses')">Download Expenses CSV</button>
+          <button class="btn btn-outline" onclick="exportCSV('counters')">Download Machine Counters CSV</button>
+          <button class="btn btn-outline" onclick="exportCSV('udhar')">Download Udhar Ledger CSV</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- MODAL -->
+<div id="modal-bg" class="modal-backdrop no-print" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<!-- PRINTABLE RECEIPT -->
+<div id="receipt-area"></div>
+
+<script>
+const SUPABASE_URL = "https://grdsjeozqjklwoklftdz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_-khzMM0nR-XLBeMqIolQ9A_JEgR6VTz";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let authMode = "login";
+let currentUser = null;
+let shopSettings = { shop_name: "Print Shop", shop_phone: "", shop_address: "" };
+let currentJobs = [];
+
+function must(res) {
+  if (res.error) {
+    alert(res.error.message || "Database error");
+    throw res.error;
+  }
+  return res.data;
+}
+
+// AUTH
+async function handleAuth(e, mode = "login") {
+  e.preventDefault();
+  const email = $("auth-email").value.trim();
+  const password = $("auth-pass").value;
+  if (!email || password.length < 6) {
+    const msg = $("auth-msg");
+    msg.className = "auth-msg err";
+    msg.textContent = "Enter a valid email and password (min 6 characters).";
+    return;
+  }
+  const msg = $("auth-msg");
+  msg.className = "auth-msg";
+  msg.textContent = "";
+
+  const res = mode === "signup"
+    ? await sb.auth.signUp({ email, password })
+    : await sb.auth.signInWithPassword({ email, password });
+
+  if (res.error) {
+    msg.className = "auth-msg err";
+    msg.textContent = res.error.message;
+    return;
+  }
+  if (mode === "signup" && !res.data.session) {
+    msg.className = "auth-msg ok";
+    msg.textContent = "Account created! Check your email to confirm, then sign in.";
+  }
+}
+
+async function signOut() {
+  await sb.auth.signOut();
+}
+
+sb.auth.onAuthStateChange(async (_event, session) => {
+  currentUser = session?.user || null;
+  if (currentUser) {
+    $("auth-screen").classList.add("hidden");
+    $("app-shell").classList.remove("hidden");
+    $("user-email-badge").textContent = currentUser.email;
+    await loadSettings();
+    refreshActiveTab();
+  } else {
+    $("app-shell").classList.add("hidden");
+    $("auth-screen").classList.remove("hidden");
+  }
+});
+
+// TABS
+function getDate() { return $("work-date").value; }
+
+document.querySelectorAll("nav button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    btn.classList.add("active");
+    $("tab-" + btn.dataset.tab).classList.add("active");
+    refreshActiveTab();
+  });
+});
+
+function refreshActiveTab() {
+  if (!currentUser) return;
+  const active = document.querySelector("nav button.active").dataset.tab;
+  if (active === "daily") loadDaily();
+  else if (active === "counters") loadCounters();
+  else if (active === "udhar") loadUdhar();
+  else if (active === "expenses") loadExpenses();
+  else if (active === "reports") loadReport();
+}
+
+// MULTI-ITEM FORM
+function addItemRow() {
+  const box = document.createElement("div");
+  box.className = "item-block";
+  box.innerHTML = `
+    <div class="item-row">
+      <label class="field">Machine
+        <select class="it-machine" onchange="onRowMachineChange(this)">
+          <option value="Konica">Konica (Digital)</option>
+          <option value="Riso">Riso</option>
+          <option value="Flex">Flex</option>
+          <option value="Other">Other</option>
+        </select>
+      </label>
+      <label class="field">Job Description
+        <input type="text" class="it-desc" placeholder="e.g. A4 Color / UV Flex" />
+      </label>
+      <label class="field">Qty / Details
+        <input type="text" class="it-qty" placeholder="e.g. 120 clicks / 500 pcs" />
+      </label>
+      <label class="field">Amount (₹)
+        <input type="number" step="0.01" min="0" class="it-amt" oninput="recalcTotal()" placeholder="0" required />
+      </label>
+      <button type="button" class="btn btn-danger btn-sm it-del" onclick="removeItemRow(this)" title="Remove item" style="height:35px;">×</button>
+    </div>
+    <div class="flex-helper">
+      <label class="field">Width (ft)<input type="number" step="0.1" class="fx-w" oninput="calcRowFlex(this)" /></label>
+      <label class="field">Height (ft)<input type="number" step="0.1" class="fx-h" oninput="calcRowFlex(this)" /></label>
+      <label class="field">Copies<input type="number" min="1" value="1" class="fx-qty" oninput="calcRowFlex(this)" /></label>
+      <label class="field">Rate / Sq.Ft (₹)<input type="number" step="0.5" class="fx-rate" oninput="calcRowFlex(this)" /></label>
+      <div class="fx-preview" style="font-size:12px;color:#92400e;font-weight:600;">0 sq.ft</div>
+    </div>`;
+  $("items-container").appendChild(box);
+  updateRemoveButtons();
+}
+
+function removeItemRow(btn) {
+  btn.closest(".item-block").remove();
+  updateRemoveButtons();
+  recalcTotal();
+}
+
+function updateRemoveButtons() {
+  const blocks = $("items-container").querySelectorAll(".item-block");
+  blocks.forEach((b) => {
+    b.querySelector(".it-del").style.visibility = blocks.length > 1 ? "visible" : "hidden";
+  });
+}
+
+function onRowMachineChange(sel) {
+  const block = sel.closest(".item-block");
+  block.querySelector(".flex-helper").classList.toggle("show", sel.value === "Flex");
+}
+
+function calcRowFlex(input) {
+  const block = input.closest(".item-block");
+  const w = parseFloat(block.querySelector(".fx-w").value) || 0;
+  const h = parseFloat(block.querySelector(".fx-h").value) || 0;
+  const q = parseFloat(block.querySelector(".fx-qty").value) || 1;
+  const rate = parseFloat(block.querySelector(".fx-rate").value) || 0;
+  const sqft = +(w * h * q).toFixed(2);
+  block.querySelector(".fx-preview").textContent = `${sqft} sq.ft`;
+  if (sqft > 0) {
+    block.querySelector(".it-qty").value = `${w}x${h} x${q} = ${sqft} sqft`;
+    if (rate > 0) {
+      block.querySelector(".it-amt").value = Math.round(sqft * rate);
+      recalcTotal();
+    }
+  }
+}
+
+function recalcTotal() {
+  let sum = 0;
+  $("items-container").querySelectorAll(".it-amt").forEach((el) => {
+    sum += parseFloat(el.value) || 0;
+  });
+  $("j-total").value = +sum.toFixed(2);
+  syncPaid();
+}
+
+function onModeChange() {
+  if ($("j-mode").value === "Pending") $("j-paid").value = 0;
+  else $("j-paid").value = $("j-total").value || 0;
+}
+
+function syncPaid() {
+  if ($("j-mode").value !== "Pending") $("j-paid").value = $("j-total").value;
+}
+
+function resetJobForm() {
+  $("job-form").reset();
+  $("items-container").innerHTML = "";
+  addItemRow();
+}
+
+// SUMMARY HELPER
+async function computeSummary(start, end) {
+  const [jobs, udhars, exps] = await Promise.all([
+    sb.from("jobs").select("id, total_amount, paid_amount, payment_mode, job_items(machine, amount)").gte("date", start).lte("date", end).then(must),
+    sb.from("udhar_payments").select("amount, payment_mode").gte("date", start).lte("date", end).then(must),
+    sb.from("expenses").select("amount, payment_mode").gte("date", start).lte("date", end).then(must),
+  ]);
+
+  let total_sales = 0, job_paid = 0, cash_in = 0, digital_in = 0, total_expenses = 0, cash_expenses = 0;
+  const by_machine = {};
+
+  for (const j of jobs) {
+    const t = Number(j.total_amount), p = Number(j.paid_amount);
+    total_sales += t;
+    job_paid += p;
+    if (j.payment_mode === "Cash") cash_in += p;
+    else if (j.payment_mode === "UPI" || j.payment_mode === "Bank") digital_in += p;
+    for (const it of (j.job_items || [])) {
+      if (!by_machine[it.machine]) by_machine[it.machine] = { count: 0, revenue: 0 };
+      by_machine[it.machine].count += 1;
+      by_machine[it.machine].revenue += Number(it.amount);
+    }
+  }
+  for (const u of udhars) {
+    const a = Number(u.amount);
+    if (u.payment_mode === "Cash") cash_in += a;
+    else if (u.payment_mode === "UPI" || u.payment_mode === "Bank") digital_in += a;
+  }
+  for (const e of exps) {
+    const a = Number(e.amount);
+    total_expenses += a;
+    if (e.payment_mode === "Cash") cash_expenses += a;
+  }
+
+  return {
+    total_sales,
+    pending_from_period: Math.max(0, total_sales - job_paid),
+    cash_in,
+    digital_in,
+    total_expenses,
+    net_cash_in_hand: cash_in - cash_expenses,
+    net_profit: total_sales - total_expenses,
+    by_machine,
+  };
+}
+
+// DAILY REGISTER
+async function loadDaily() {
+  const d = getDate();
+  $("jobs-date-label").textContent = d;
+  const machineFilter = $("filter-machine").value;
+
+  const [sum, jobs, custRows] = await Promise.all([
+    computeSummary(d, d),
+    sb.from("jobs").select("*, job_items(*)").eq("date", d).order("id", { ascending: false }).then(must),
+    sb.from("jobs").select("customer_name, customer_phone").order("id", { ascending: false }).limit(200).then(must),
+  ]);
+
+  $("c-sales").textContent = fmt(sum.total_sales);
+  $("c-cash").textContent = fmt(sum.cash_in);
+  $("c-digital").textContent = fmt(sum.digital_in);
+  $("c-pending").textContent = fmt(sum.pending_from_period);
+  $("c-exp").textContent = fmt(sum.total_expenses);
+  $("c-hand").textContent = fmt(sum.net_cash_in_hand);
+  $("c-hand").className = "val " + (sum.net_cash_in_hand >= 0 ? "green" : "red");
+
+  const seenCust = new Map();
+  for (const c of custRows) {
+    const k = c.customer_name.trim().toLowerCase();
+    if (k && !seenCust.has(k)) seenCust.set(k, c);
+  }
+  $("customer-list").innerHTML = [...seenCust.values()]
+    .map((c) => `<option value="${esc(c.customer_name)}">${esc(c.customer_phone)}</option>`)
+    .join("");
+
+  const filtered = machineFilter
+    ? jobs.filter((j) => (j.job_items || []).some((it) => it.machine === machineFilter))
+    : jobs;
+
+  currentJobs = filtered;
+  $("jobs-tbody").innerHTML = filtered.length
+    ? filtered.map((j) => {
+        const bal = Math.max(0, Number(j.total_amount) - Number(j.paid_amount));
+        const items = j.job_items && j.job_items.length ? j.job_items : [{ machine: j.machine, description: j.description, qty_info: j.qty_info, amount: j.total_amount }];
+        const machineBadges = items.map((it) => `<span class="badge b-${esc(it.machine)}">${esc(it.machine)}</span>`).join(" ");
+        const descHtml = items.length > 1
+          ? items.map((it) => `<div><small><strong>${esc(it.machine)}:</strong> ${esc(it.description || "-")} (${fmt(it.amount)})</small></div>`).join("")
+          : esc(j.description);
+        const qtyHtml = items.length > 1
+          ? items.map((it) => `<div><small>${esc(it.qty_info || "-")}</small></div>`).join("")
+          : esc(j.qty_info);
+        return `<tr>
+          <td>${j.id}</td>
+          <td><strong>${esc(j.customer_name)}</strong>${j.customer_phone ? `<br><small style="color:#64748b">${esc(j.customer_phone)}</small>` : ""}</td>
+          <td>${machineBadges}</td>
+          <td>${descHtml}</td>
+          <td>${qtyHtml}</td>
+          <td class="num">${fmt(j.total_amount)}</td>
+          <td class="num">${fmt(j.paid_amount)}</td>
+          <td class="num" style="color:${bal > 0 ? "#dc2626" : "#64748b"};font-weight:${bal > 0 ? 600 : 400}">${fmt(bal)}</td>
+          <td><span class="badge ${j.payment_mode === "Pending" ? "b-Pending" : "b-Paid"}">${esc(j.payment_mode)}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-outline btn-sm" onclick="printReceipt(${j.id})">Receipt</button>
+            <button class="btn btn-danger btn-sm" onclick="delItem('jobs', ${j.id})">Del</button>
+          </td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="10" style="text-align:center;color:#64748b;padding:20px;">No jobs recorded for ${d}</td></tr>`;
+}
+
+async function saveJob(e, andPrint) {
+  if (e) e.preventDefault();
+  const customer = $("j-customer").value.trim() || "Walk-in";
+  const total = parseFloat($("j-total").value) || 0;
+  if (!$("j-customer").value.trim() || $("j-total").value === "") {
+    alert("Customer name and Total Bill are required.");
+    return;
+  }
+
+  const items = [];
+  $("items-container").querySelectorAll(".item-block").forEach((b) => {
+    items.push({
+      machine: b.querySelector(".it-machine").value,
+      description: b.querySelector(".it-desc").value.trim(),
+      qty_info: b.querySelector(".it-qty").value.trim(),
+      amount: parseFloat(b.querySelector(".it-amt").value) || 0,
+    });
+  });
+
+  const machinesUsed = [...new Set(items.map((i) => i.machine))];
+  const mode = $("j-mode").value;
+  const paid = mode === "Pending" ? 0 : Math.min(parseFloat($("j-paid").value) || 0, total);
+
+  const job = must(await sb.from("jobs").insert({
+    date: getDate(),
+    customer_name: customer,
+    customer_phone: $("j-phone").value.trim(),
+    machine: machinesUsed.join(" + "),
+    description: items.map((i) => i.description).filter(Boolean).join("; "),
+    qty_info: items.map((i) => i.qty_info).filter(Boolean).join("; "),
+    total_amount: total,
+    paid_amount: paid,
+    payment_mode: mode,
+  }).select().single());
+
+  const insertedItems = must(await sb.from("job_items").insert(
+    items.map((i) => ({ ...i, job_id: job.id }))
+  ).select());
+  job.job_items = insertedItems;
+
+  resetJobForm();
+  await loadDaily();
+  if (andPrint) printReceiptObj(job);
+}
+
+// MACHINE COUNTERS
+const METRICS = {
+  Konica: ["Color Clicks", "B&W Clicks", "Total Clicks"],
+  Riso: ["Masters", "Prints"],
+  Flex: ["Sq.Ft Printed"],
+};
+
+function updateMetricOptions() {
+  const m = $("cnt-machine").value;
+  $("cnt-metric").innerHTML = (METRICS[m] || ["Units"]).map((x) => `<option value="${x}">${x}</option>`).join("");
+}
+
+async function loadCounters() {
+  const d = getDate();
+  const rows = must(await sb.from("machine_counters").select("*").eq("date", d).order("id", { ascending: false }));
+  $("counters-tbody").innerHTML = rows.length
+    ? rows.map((r) => `<tr>
+        <td>${r.date}</td>
+        <td><span class="badge b-${esc(r.machine)}">${esc(r.machine)}</span></td>
+        <td>${esc(r.metric)}</td>
+        <td class="num">${r.opening}</td>
+        <td class="num">${r.closing}</td>
+        <td class="num"><strong>${+(Number(r.closing) - Number(r.opening)).toFixed(2)}</strong></td>
+        <td>${esc(r.note)}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="delItem('machine_counters', ${r.id})">Del</button></td>
+      </tr>`).join("")
+    : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No counter readings for ${d}</td></tr>`;
+}
+
+async function saveCounter(e) {
+  e.preventDefault();
+  const opening = parseFloat($("cnt-open").value) || 0;
+  const closing = parseFloat($("cnt-close").value) || 0;
+  if (closing < opening) {
+    alert("Closing reading cannot be less than opening.");
+    return;
+  }
+  must(await sb.from("machine_counters").insert({
+    date: getDate(),
+    machine: $("cnt-machine").value,
+    metric: $("cnt-metric").value,
+    opening,
+    closing,
+    note: $("cnt-note").value.trim(),
+  }));
+  $("counter-form").reset();
+  updateMetricOptions();
+  loadCounters();
+}
+
+// UDHAR LEDGER
+async function computeUdharLedger() {
+  const [jobs, pays] = await Promise.all([
+    sb.from("jobs").select("customer_name, customer_phone, total_amount, paid_amount, date").then(must),
+    sb.from("udhar_payments").select("customer_name, amount, date").then(must),
+  ]);
+  const map = new Map();
+  for (const j of jobs) {
+    const k = j.customer_name.trim().toLowerCase();
+    if (!map.has(k)) {
+      map.set(k, { customer_name: j.customer_name.trim(), customer_phone: j.customer_phone, total_billed: 0, paid_at_job: 0, paid_later: 0, last_activity: j.date });
+    }
+    const e = map.get(k);
+    if (!e.customer_phone && j.customer_phone) e.customer_phone = j.customer_phone;
+    e.total_billed += Number(j.total_amount);
+    e.paid_at_job += Number(j.paid_amount);
+    if (j.date > e.last_activity) e.last_activity = j.date;
+  }
+  for (const p of pays) {
+    const k = p.customer_name.trim().toLowerCase();
+    if (map.has(k)) {
+      const e = map.get(k);
+      e.paid_later += Number(p.amount);
+      if (p.date > e.last_activity) e.last_activity = p.date;
+    }
+  }
+  return [...map.values()]
+    .map((e) => ({ ...e, balance: +(e.total_billed - e.paid_at_job - e.paid_later).toFixed(2) }))
+    .filter((e) => e.balance > 0.01)
+    .sort((a, b) => b.balance - a.balance);
+}
+
+async function loadUdhar() {
+  const list = await computeUdharLedger();
+  const total = list.reduce((s, r) => s + r.balance, 0);
+  $("u-total").textContent = fmt(total);
+  $("u-count").textContent = list.length;
+  $("udhar-tbody").innerHTML = list.length
+    ? list.map((u) => `<tr>
+        <td><strong>${esc(u.customer_name)}</strong></td>
+        <td>${esc(u.customer_phone)}</td>
+        <td class="num">${fmt(u.total_billed)}</td>
+        <td class="num">${fmt(u.paid_at_job + u.paid_later)}</td>
+        <td class="num" style="color:#dc2626;font-weight:700;">${fmt(u.balance)}</td>
+        <td>${u.last_activity}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-green btn-sm" onclick="openPayModal('${esc(u.customer_name)}', ${u.balance})">Receive Payment</button>
+          <button class="btn btn-outline btn-sm" onclick="openHistoryModal('${esc(u.customer_name)}')">History</button>
+        </td>
+      </tr>`).join("")
+    : `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">No pending udhar balances!</td></tr>`;
+}
+
+function openPayModal(customer, balance) {
+  $("modal-content").innerHTML = `
+    <h3 style="margin-top:0;">Receive Udhar Payment</h3>
+    <p>Customer: <strong>${esc(customer)}</strong><br>Pending Balance: <strong style="color:#dc2626">${fmt(balance)}</strong></p>
+    <form onsubmit="submitUdharPay(event, '${esc(customer)}')" style="display:flex;flex-direction:column;gap:10px;">
+      <label class="field">Amount Received (₹)<input type="number" step="0.01" min="0.01" max="${balance}" id="up-amt" value="${balance}" required /></label>
+      <label class="field">Payment Mode
+        <select id="up-mode"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank">Bank</option></select>
+      </label>
+      <label class="field">Note<input type="text" id="up-note" placeholder="Optional" /></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-green">Confirm Payment</button>
+      </div>
+    </form>`;
+  $("modal-bg").classList.add("open");
+}
+
+async function submitUdharPay(e, customer) {
+  e.preventDefault();
+  must(await sb.from("udhar_payments").insert({
+    date: getDate(),
+    customer_name: customer,
+    amount: parseFloat($("up-amt").value),
+    payment_mode: $("up-mode").value,
+    note: $("up-note").value.trim(),
+  }));
+  closeModal();
+  loadUdhar();
+}
+
+async function openHistoryModal(customer) {
+  const [jobs, payments] = await Promise.all([
+    sb.from("jobs").select("date, machine, description, total_amount, paid_amount").ilike("customer_name", customer).order("id", { ascending: false }).then(must),
+    sb.from("udhar_payments").select("date, amount, payment_mode, note").ilike("customer_name", customer).order("id", { ascending: false }).then(must),
+  ]);
+  $("modal-content").innerHTML = `
+    <h3 style="margin-top:0;">History: ${esc(customer)}</h3>
+    <h4>Jobs</h4>
+    <table><thead><tr><th>Date</th><th>Machine</th><th>Desc</th><th class="num">Total</th><th class="num">Paid</th></tr></thead>
+    <tbody>${jobs.map((j) => `<tr><td>${j.date}</td><td>${esc(j.machine)}</td><td>${esc(j.description)}</td><td class="num">${fmt(j.total_amount)}</td><td class="num">${fmt(j.paid_amount)}</td></tr>`).join("")}</tbody></table>
+    <h4>Udhar Payments Received</h4>
+    <table><thead><tr><th>Date</th><th>Mode</th><th>Note</th><th class="num">Amount</th></tr></thead>
+    <tbody>${payments.length ? payments.map((p) => `<tr><td>${p.date}</td><td>${esc(p.payment_mode)}</td><td>${esc(p.note)}</td><td class="num">${fmt(p.amount)}</td></tr>`).join("") : `<tr><td colspan="4" style="color:#64748b">None yet</td></tr>`}</tbody></table>
+    <div style="text-align:right;margin-top:14px;"><button class="btn btn-outline" onclick="closeModal()">Close</button></div>`;
+  $("modal-bg").classList.add("open");
+}
+
+// EXPENSES
+async function loadExpenses() {
+  const d = getDate();
+  $("exp-date-label").textContent = d;
+  const rows = must(await sb.from("expenses").select("*").eq("date", d).order("id", { ascending: false }));
+  $("exp-tbody").innerHTML = rows.length
+    ? rows.map((r) => `<tr>
+        <td>${r.date}</td>
+        <td>${esc(r.category)}</td>
+        <td>${esc(r.description)}</td>
+        <td>${esc(r.payment_mode)}</td>
+        <td class="num"><strong>${fmt(r.amount)}</strong></td>
+        <td><button class="btn btn-danger btn-sm" onclick="delItem('expenses', ${r.id})">Del</button></td>
+      </tr>`).join("")
+    : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px;">No expenses on ${d}</td></tr>`;
+}
+
+async function saveExpense(e) {
+  e.preventDefault();
+  must(await sb.from("expenses").insert({
+    date: getDate(),
+    category: $("e-cat").value,
+    description: $("e-desc").value.trim(),
+    amount: parseFloat($("e-amount").value),
+    payment_mode: $("e-mode").value,
+  }));
+  $("expense-form").reset();
+  loadExpenses();
+}
+
+// REPORTS & CSV
+function setThisMonth() {
+  const now = new Date();
+  $("r-start").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  $("r-end").value = getDate();
+  loadReport();
+}
+
+function setTodayReport() {
+  $("r-start").value = getDate();
+  $("r-end").value = getDate();
+  loadReport();
+}
+
+async function loadReport() {
+  const s = $("r-start").value, e = $("r-end").value;
+  const sum = await computeSummary(s, e);
+  $("r-sales").textContent = fmt(sum.total_sales);
+  $("r-exp").textContent = fmt(sum.total_expenses);
+  $("r-profit").textContent = fmt(sum.net_profit);
+  $("r-profit").className = "val " + (sum.net_profit >= 0 ? "green" : "red");
+  $("r-cash").textContent = fmt(sum.cash_in);
+  $("r-digital").textContent = fmt(sum.digital_in);
+  $("r-pending").textContent = fmt(sum.pending_from_period);
+
+  const machines = ["Konica", "Riso", "Flex", "Other"];
+  $("r-machine-tbody").innerHTML = machines.map((m) => {
+    const d = sum.by_machine[m] || { count: 0, revenue: 0 };
+    return `<tr><td><span class="badge b-${m}">${m}</span></td><td class="num">${d.count}</td><td class="num"><strong>${fmt(d.revenue)}</strong></td></tr>`;
+  }).join("");
+}
+
+function downloadCSV(filename, headers, rows) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [headers.join(","), ...rows.map((r) => headers.map((h) => q(r[h])).join(","))].join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+async function exportCSV(type) {
+  const s = $("r-start").value, e = $("r-end").value;
+  if (type === "jobs") {
+    const rows = must(await sb.from("jobs").select("id,date,customer_name,customer_phone,machine,description,qty_info,total_amount,paid_amount,payment_mode").gte("date", s).lte("date", e).order("id", { ascending: false }));
+    downloadCSV(`jobs_${s}_to_${e}.csv`, ["id","date","customer_name","customer_phone","machine","description","qty_info","total_amount","paid_amount","payment_mode"], rows);
+  } else if (type === "expenses") {
+    const rows = must(await sb.from("expenses").select("id,date,category,description,amount,payment_mode").gte("date", s).lte("date", e).order("id", { ascending: false }));
+    downloadCSV(`expenses_${s}_to_${e}.csv`, ["id","date","category","description","amount","payment_mode"], rows);
+  } else if (type === "counters") {
+    const rows = must(await sb.from("machine_counters").select("id,date,machine,metric,opening,closing,note").gte("date", s).lte("date", e).order("id", { ascending: false }));
+    rows.forEach((r) => { r.usage = +(Number(r.closing) - Number(r.opening)).toFixed(2); });
+    downloadCSV(`counters_${s}_to_${e}.csv`, ["id","date","machine","metric","opening","closing","usage","note"], rows);
+  } else if (type === "udhar") {
+    const rows = await computeUdharLedger();
+    downloadCSV(`udhar_ledger.csv`, ["customer_name","customer_phone","total_billed","paid_at_job","paid_later","balance","last_activity"], rows);
+  }
+}
+
+// DELETE
+async function delItem(table, id) {
+  if (!confirm("Delete this entry?")) return;
+  must(await sb.from(table).delete().eq("id", id));
+  refreshActiveTab();
+}
+
+// SETTINGS
+async function loadSettings() {
+  const { data } = await sb.from("shop_settings").select("*").maybeSingle();
+  if (data) shopSettings = data;
+  $("header-shop-name").textContent = (shopSettings.shop_name || "Print Shop") + " — Daily Accounts";
+}
+
+function openSettings() {
+  $("modal-content").innerHTML = `
+    <h3 style="margin-top:0;">Shop Settings (for Receipts)</h3>
+    <form onsubmit="saveSettings(event)" style="display:flex;flex-direction:column;gap:10px;">
+      <label class="field">Shop Name<input type="text" id="s-name" value="${esc(shopSettings.shop_name)}" required /></label>
+      <label class="field">Phone<input type="text" id="s-phone" value="${esc(shopSettings.shop_phone)}" /></label>
+      <label class="field">Address<input type="text" id="s-addr" value="${esc(shopSettings.shop_address)}" /></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>`;
+  $("modal-bg").classList.add("open");
+}
+
+async function saveSettings(e) {
+  e.preventDefault();
+  shopSettings = {
+    user_id: currentUser.id,
+    shop_name: $("s-name").value.trim() || "Print Shop",
+    shop_phone: $("s-phone").value.trim(),
+    shop_address: $("s-addr").value.trim(),
+  };
+  must(await sb.from("shop_settings").upsert(shopSettings));
+  $("header-shop-name").textContent = shopSettings.shop_name + " — Daily Accounts";
+  closeModal();
+}
+
+function closeModal() { $("modal-bg").classList.remove("open"); }
+
+// RECEIPT PRINT
+function printReceipt(id) {
+  const job = currentJobs.find((j) => j.id === id);
+  if (job) printReceiptObj(job);
+}
+
+function printReceiptObj(j) {
+  const bal = Math.max(0, Number(j.total_amount) - Number(j.paid_amount));
+  const items = j.job_items && j.job_items.length ? j.job_items : [{ machine: j.machine, description: j.description, qty_info: j.qty_info, amount: j.total_amount }];
+  const itemsHtml = items.map((it) => `
+    <div style="margin-bottom:4px;">
+      <div style="display:flex;justify-content:space-between;">
+        <span><strong>${esc(it.machine)}</strong> ${it.description ? "- " + esc(it.description) : ""}</span>
+        <span>${fmt(it.amount)}</span>
+      </div>
+      ${it.qty_info ? `<div style="font-size:11px;color:#333;">${esc(it.qty_info)}</div>` : ""}
+    </div>`).join("");
+  $("receipt-area").innerHTML = `
+    <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px;">
+      <div style="font-size:16px;font-weight:bold;">${esc(shopSettings.shop_name)}</div>
+      ${shopSettings.shop_address ? `<div>${esc(shopSettings.shop_address)}</div>` : ""}
+      ${shopSettings.shop_phone ? `<div>Ph: ${esc(shopSettings.shop_phone)}</div>` : ""}
+    </div>
+    <div><strong>Bill #:</strong> ${j.id} &nbsp; <strong>Date:</strong> ${j.date}</div>
+    <div><strong>Customer:</strong> ${esc(j.customer_name)} ${j.customer_phone ? `(${esc(j.customer_phone)})` : ""}</div>
+    <hr style="border:none;border-top:1px dashed #000;margin:8px 0;" />
+    ${itemsHtml}
+    <hr style="border:none;border-top:1px dashed #000;margin:8px 0;" />
+    <div style="display:flex;justify-content:space-between;"><span>Total Amount:</span><strong>${fmt(j.total_amount)}</strong></div>
+    <div style="display:flex;justify-content:space-between;"><span>Paid (${esc(j.payment_mode)}):</span><span>${fmt(j.paid_amount)}</span></div>
+    <div style="display:flex;justify-content:space-between;"><span>Balance Due:</span><strong>${fmt(bal)}</strong></div>
+    <div style="text-align:center;margin-top:12px;font-size:11px;">Thank you for your business!</div>
+  `;
+  window.print();
+}
+
+// INIT
+(function init() {
+  const today = new Date().toISOString().slice(0, 10);
+  $("work-date").value = today;
+  $("r-start").value = today.slice(0, 7) + "-01";
+  $("r-end").value = today;
+  $("work-date").addEventListener("change", refreshActiveTab);
+  addItemRow();
+  updateMetricOptions();
+})();
+</script>
+</body>
+</html>
