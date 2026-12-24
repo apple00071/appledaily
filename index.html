@@ -399,32 +399,23 @@
 
       <div class="panel">
         <h2>Log Daily Machine Counter</h2>
-        <form id="counter-form" class="form-grid" onsubmit="saveCounter(event)">
-          <label class="field">
-            Machine
-            <select id="cnt-machine" onchange="updateMetricOptions()">
-              <option value="Konica">Konica</option>
-              <option value="Riso">Riso</option>
-              <option value="Flex">Flex</option>
-            </select>
-          </label>
-          <label class="field">
-            Meter / Metric
-            <select id="cnt-metric"></select>
-          </label>
-          <label class="field">
-            Opening Reading
-            <input type="number" step="0.01" min="0" id="cnt-open" required />
-          </label>
-          <label class="field">
-            Closing Reading
-            <input type="number" step="0.01" min="0" id="cnt-close" required />
-          </label>
-          <label class="field">
-            Note
-            <input type="text" id="cnt-note" placeholder="Optional note" />
-          </label>
-          <button type="submit" class="btn btn-primary">Save Reading</button>
+        <form id="counter-form" onsubmit="saveCounter(event)">
+          <div class="form-grid" style="margin-bottom:10px;">
+            <label class="field">
+              Machine
+              <select id="cnt-machine" onchange="renderCounterInputs()">
+                <option value="Konica">Konica</option>
+                <option value="Riso">Riso</option>
+                <option value="Flex">Flex</option>
+              </select>
+            </label>
+            <label class="field">
+              Note (Optional)
+              <input type="text" id="cnt-note" placeholder="Optional note" />
+            </label>
+            <button type="submit" class="btn btn-primary">Save Readings</button>
+          </div>
+          <div id="cnt-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
         </form>
       </div>
 
@@ -975,14 +966,24 @@ async function saveJob(e, andPrint) {
 
 // MACHINE COUNTERS
 const METRICS = {
-  Konica: ["Color Clicks", "B&W Clicks", "Total Clicks"],
+  Konica: ["Total Clicks", "Color Clicks", "B&W Clicks"],
   Riso: ["Masters", "Prints"],
   Flex: ["Sq.Ft Printed"],
 };
 
-function updateMetricOptions() {
+function renderCounterInputs() {
   const m = $("cnt-machine").value;
-  $("cnt-metric").innerHTML = (METRICS[m] || ["Units"]).map((x) => `<option value="${x}">${x}</option>`).join("");
+  const metrics = METRICS[m] || ["Units"];
+  $("cnt-rows").innerHTML = metrics.map((metric) => `
+    <div class="form-grid cnt-row" data-metric="${esc(metric)}" style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;">
+      <div style="font-weight:600;font-size:13px;padding-bottom:6px;">${esc(metric)}</div>
+      <label class="field">Opening Reading
+        <input type="number" step="0.01" min="0" class="cnt-open" placeholder="Opening" />
+      </label>
+      <label class="field">Closing Reading
+        <input type="number" step="0.01" min="0" class="cnt-close" placeholder="Closing" />
+      </label>
+    </div>`).join("");
 }
 
 async function loadCounters() {
@@ -1025,37 +1026,38 @@ async function loadCounters() {
 
 function useLiveReading(machine, metric, val) {
   $("cnt-machine").value = ["Konica", "Riso", "Flex"].includes(machine) ? machine : "Konica";
-  updateMetricOptions();
-  const sel = $("cnt-metric");
-  if (![...sel.options].some((o) => o.value === metric)) {
-    const opt = document.createElement("option");
-    opt.value = metric;
-    opt.textContent = metric;
-    sel.appendChild(opt);
+  renderCounterInputs();
+  const row = [...$("cnt-rows").querySelectorAll(".cnt-row")].find((r) => r.dataset.metric === metric);
+  if (row) {
+    row.querySelector(".cnt-close").value = val;
+    row.querySelector(".cnt-open").focus();
   }
-  sel.value = metric;
-  $("cnt-close").value = val;
-  $("cnt-open").focus();
 }
 
 async function saveCounter(e) {
   e.preventDefault();
-  const opening = parseFloat($("cnt-open").value) || 0;
-  const closing = parseFloat($("cnt-close").value) || 0;
-  if (closing < opening) {
-    alert("Closing reading cannot be less than opening.");
+  const machine = $("cnt-machine").value;
+  const note = $("cnt-note").value.trim();
+  const toInsert = [];
+  for (const row of $("cnt-rows").querySelectorAll(".cnt-row")) {
+    const oStr = row.querySelector(".cnt-open").value;
+    const cStr = row.querySelector(".cnt-close").value;
+    if (oStr === "" && cStr === "") continue;
+    const opening = parseFloat(oStr) || 0;
+    const closing = parseFloat(cStr) || 0;
+    if (closing < opening) {
+      alert(`${row.dataset.metric}: Closing reading cannot be less than opening.`);
+      return;
+    }
+    toInsert.push({ date: getDate(), machine, metric: row.dataset.metric, opening, closing, note });
+  }
+  if (!toInsert.length) {
+    alert("Enter at least one opening & closing reading.");
     return;
   }
-  must(await sb.from("machine_counters").insert({
-    date: getDate(),
-    machine: $("cnt-machine").value,
-    metric: $("cnt-metric").value,
-    opening,
-    closing,
-    note: $("cnt-note").value.trim(),
-  }));
+  must(await sb.from("machine_counters").insert(toInsert));
   $("counter-form").reset();
-  updateMetricOptions();
+  renderCounterInputs();
   loadCounters();
 }
 
@@ -1479,7 +1481,7 @@ function printReceiptObj(j) {
   $("r-end").value = today;
   $("work-date").addEventListener("change", refreshActiveTab);
   addItemRow();
-  updateMetricOptions();
+  renderCounterInputs();
 })();
 </script>
 </body>
