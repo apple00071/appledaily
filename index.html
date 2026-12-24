@@ -237,6 +237,7 @@
 
     #receipt-area { display: none; }
     @media print {
+      @page { margin: 14mm; }
       body * { visibility: hidden; }
       #receipt-area, #receipt-area * { visibility: visible; }
       #receipt-area {
@@ -245,11 +246,9 @@
         left: 0;
         top: 0;
         width: 100%;
-        max-width: 380px;
-        padding: 12px;
-        font-family: monospace, sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-size: 13px;
-        color: #000;
+        color: #0f172a;
       }
       .no-print { display: none !important; }
     }
@@ -1269,29 +1268,67 @@ function printReceipt(id) {
 function printReceiptObj(j) {
   const bal = Math.max(0, Number(j.total_amount) - Number(j.paid_amount));
   const items = j.job_items && j.job_items.length ? j.job_items : [{ machine: j.machine, description: j.description, qty_info: j.qty_info, amount: j.total_amount }];
-  const itemsHtml = items.map((it) => `
-    <div style="margin-bottom:4px;">
-      <div style="display:flex;justify-content:space-between;">
-        <span><strong>${esc(it.machine)}</strong> ${it.description ? "- " + esc(it.description) : ""}</span>
-        <span>${fmt(it.amount)}</span>
-      </div>
-      ${it.qty_info ? `<div style="font-size:11px;color:#333;">${esc(it.qty_info)}</div>` : ""}
-    </div>`).join("");
+  const rowsHtml = items.map((it, idx) => `
+    <tr>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${idx + 1}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;">${esc(it.machine)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${esc(it.description || "-")}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${esc(it.qty_info || "-")}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">${fmt(it.amount)}</td>
+    </tr>`).join("");
+
   $("receipt-area").innerHTML = `
-    <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;margin-bottom:8px;">
-      <div style="font-size:16px;font-weight:bold;">${esc(shopSettings.shop_name)}</div>
-      ${shopSettings.shop_address ? `<div>${esc(shopSettings.shop_address)}</div>` : ""}
-      ${shopSettings.shop_phone ? `<div>Ph: ${esc(shopSettings.shop_phone)}</div>` : ""}
+    <div style="border:1px solid #cbd5e1;border-radius:8px;padding:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:14px;margin-bottom:16px;">
+        <div>
+          <div style="font-size:22px;font-weight:700;letter-spacing:0.3px;">${esc(shopSettings.shop_name)}</div>
+          ${shopSettings.shop_address ? `<div style="color:#475569;margin-top:3px;">${esc(shopSettings.shop_address)}</div>` : ""}
+          ${shopSettings.shop_phone ? `<div style="color:#475569;margin-top:2px;">Ph: ${esc(shopSettings.shop_phone)}</div>` : ""}
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:15px;font-weight:700;text-transform:uppercase;color:#334155;">Bill / Receipt</div>
+          <div style="margin-top:4px;"><strong>Bill #:</strong> ${j.id}</div>
+          <div><strong>Date:</strong> ${j.date}</div>
+        </div>
+      </div>
+
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 14px;margin-bottom:16px;display:flex;justify-content:space-between;">
+        <div><strong>Customer:</strong> ${esc(j.customer_name)}</div>
+        ${j.customer_phone ? `<div><strong>Phone:</strong> ${esc(j.customer_phone)}</div>` : ""}
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+        <thead>
+          <tr style="background:#f1f5f9;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;">
+            <th style="padding:8px 10px;text-align:left;font-size:12px;">#</th>
+            <th style="padding:8px 10px;text-align:left;font-size:12px;">Machine</th>
+            <th style="padding:8px 10px;text-align:left;font-size:12px;">Description</th>
+            <th style="padding:8px 10px;text-align:left;font-size:12px;">Qty / Size</th>
+            <th style="padding:8px 10px;text-align:right;font-size:12px;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div style="display:flex;justify-content:flex-end;">
+        <div style="width:240px;border:1px solid #cbd5e1;border-radius:6px;padding:10px 14px;background:#f8fafc;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+            <span>Total Bill:</span><strong>${fmt(j.total_amount)}</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:#475569;">
+            <span>Paid (${esc(j.payment_mode)}):</span><span>${fmt(j.paid_amount)}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-top:1px solid #cbd5e1;padding-top:6px;font-size:15px;">
+            <strong>Balance Due:</strong><strong style="color:${bal > 0 ? "#dc2626" : "#059669"};">${fmt(bal)}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:36px;padding-top:12px;border-top:1px dashed #cbd5e1;font-size:12px;color:#64748b;">
+        <div>Thank you for your business!</div>
+        <div style="text-align:right;">For ${esc(shopSettings.shop_name)}<br><br>Authorised Signatory</div>
+      </div>
     </div>
-    <div><strong>Bill #:</strong> ${j.id} &nbsp; <strong>Date:</strong> ${j.date}</div>
-    <div><strong>Customer:</strong> ${esc(j.customer_name)} ${j.customer_phone ? `(${esc(j.customer_phone)})` : ""}</div>
-    <hr style="border:none;border-top:1px dashed #000;margin:8px 0;" />
-    ${itemsHtml}
-    <hr style="border:none;border-top:1px dashed #000;margin:8px 0;" />
-    <div style="display:flex;justify-content:space-between;"><span>Total Amount:</span><strong>${fmt(j.total_amount)}</strong></div>
-    <div style="display:flex;justify-content:space-between;"><span>Paid (${esc(j.payment_mode)}):</span><span>${fmt(j.paid_amount)}</span></div>
-    <div style="display:flex;justify-content:space-between;"><span>Balance Due:</span><strong>${fmt(bal)}</strong></div>
-    <div style="text-align:center;margin-top:12px;font-size:11px;">Thank you for your business!</div>
   `;
   window.print();
 }
