@@ -466,6 +466,25 @@
           </table>
         </div>
       </div>
+
+      <div class="panel">
+        <h2>Recent Udhar Payments Received</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Mode</th>
+                <th>Note</th>
+                <th class="num">Amount</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="udhar-pay-tbody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 4: EXPENSES -->
@@ -1094,7 +1113,10 @@ async function computeUdharLedger() {
 }
 
 async function loadUdhar() {
-  const list = await computeUdharLedger();
+  const [list, recentPays] = await Promise.all([
+    computeUdharLedger(),
+    sb.from("udhar_payments").select("*").order("id", { ascending: false }).limit(30).then(must),
+  ]);
   const total = list.reduce((s, r) => s + r.balance, 0);
   $("u-total").textContent = fmt(total);
   $("u-count").textContent = list.length;
@@ -1112,6 +1134,17 @@ async function loadUdhar() {
         </td>
       </tr>`).join("")
     : `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">No pending udhar balances!</td></tr>`;
+
+  $("udhar-pay-tbody").innerHTML = recentPays.length
+    ? recentPays.map((p) => `<tr>
+        <td>${p.date}</td>
+        <td><strong>${esc(p.customer_name)}</strong></td>
+        <td>${esc(p.payment_mode)}</td>
+        <td>${esc(p.note)}</td>
+        <td class="num"><strong>${fmt(p.amount)}</strong></td>
+        <td><button class="btn btn-danger btn-sm" onclick="delItem('udhar_payments', ${p.id})">Del</button></td>
+      </tr>`).join("")
+    : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px;">No udhar payments recorded yet.</td></tr>`;
 }
 
 function openPayModal(customer, balance) {
