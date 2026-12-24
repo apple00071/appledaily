@@ -1,0 +1,24 @@
+{
+  "supabase_email": "your-email@example.com",
+  "supabase_password": "your-password",
+  "poll_interval_seconds": 60,
+  "konica": {
+    "enabled": true,
+    "ip": "192.168.1.50",
+    "community": "public",
+    "oids": {
+      "Total Clicks": "1.3.6.1.2.1.43.10.2.1.4.1.1",
+      "Color Clicks": "1.3.6.1.4.1.18334.1.1.1.5.7.2.2.1.5.1.1",
+      "B&W Clicks": "1.3.6.1.4.1.18334.1.1.1.5.7.2.2.1.5.1.2"
+    }
+  },
+  "riso": {
+    "enabled": true,
+    "windows_printer_name": "RISO"
+  },
+  "flex": {
+    "enabled": true,
+    "rip_log_dir": "",
+    "windows_printer_name": ""
+  }
+}

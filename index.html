@@ -394,6 +394,14 @@
     <!-- TAB 2: MACHINE COUNTERS -->
     <section id="tab-counters" class="tab">
       <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;">Live Machine Readings (Auto-Synced from Shop PC)</h2>
+          <button class="btn btn-outline btn-sm" onclick="loadCounters()">Refresh</button>
+        </div>
+        <div id="live-cards" class="cards" style="margin-bottom:0;"></div>
+      </div>
+
+      <div class="panel">
         <h2>Log Daily Machine Counter</h2>
         <form id="counter-form" class="form-grid" onsubmit="saveCounter(event)">
           <label class="field">
@@ -945,7 +953,28 @@ function updateMetricOptions() {
 
 async function loadCounters() {
   const d = getDate();
-  const rows = must(await sb.from("machine_counters").select("*").eq("date", d).order("id", { ascending: false }));
+  const [live, rows] = await Promise.all([
+    sb.from("machine_live_status").select("*").order("machine").then(must),
+    sb.from("machine_counters").select("*").eq("date", d).order("id", { ascending: false }).then(must),
+  ]);
+
+  $("live-cards").innerHTML = live.length
+    ? live.map((l) => {
+        const ago = new Date(l.last_synced_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const online = l.status === "online";
+        return `<div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <span class="badge b-${esc(l.machine)}">${esc(l.machine)}</span>
+            <span class="badge ${online ? "b-Paid" : "b-Pending"}">${esc(l.status)}</span>
+          </div>
+          <div class="label">${esc(l.metric)}</div>
+          <div class="val">${Number(l.current_reading).toLocaleString("en-IN")}</div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">${esc(l.source)} · ${ago}</div>
+          <button class="btn btn-outline btn-sm" style="margin-top:8px;width:100%;" onclick="useLiveReading('${esc(l.machine)}','${esc(l.metric)}',${l.current_reading})">Use as Closing</button>
+        </div>`;
+      }).join("")
+    : `<div style="color:#64748b;font-size:13px;">No live sync yet. Run <code>shop_sync.py</code> on your shop PC to stream Konica, Riso &amp; Flex readings here.</div>`;
+
   $("counters-tbody").innerHTML = rows.length
     ? rows.map((r) => `<tr>
         <td>${r.date}</td>
@@ -958,6 +987,21 @@ async function loadCounters() {
         <td><button class="btn btn-danger btn-sm" onclick="delItem('machine_counters', ${r.id})">Del</button></td>
       </tr>`).join("")
     : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No counter readings for ${d}</td></tr>`;
+}
+
+function useLiveReading(machine, metric, val) {
+  $("cnt-machine").value = ["Konica", "Riso", "Flex"].includes(machine) ? machine : "Konica";
+  updateMetricOptions();
+  const sel = $("cnt-metric");
+  if (![...sel.options].some((o) => o.value === metric)) {
+    const opt = document.createElement("option");
+    opt.value = metric;
+    opt.textContent = metric;
+    sel.appendChild(opt);
+  }
+  sel.value = metric;
+  $("cnt-close").value = val;
+  $("cnt-open").focus();
 }
 
 async function saveCounter(e) {
