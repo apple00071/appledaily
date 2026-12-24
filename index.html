@@ -1050,17 +1050,34 @@ async function loadCounters() {
     : `<div style="color:#64748b;font-size:13px;">No live sync yet. Run <code>shop_sync.py</code> on your shop PC to stream Konica, Riso &amp; Flex readings here.</div>`;
 
   $("counters-tbody").innerHTML = rows.length
-    ? rows.map((r) => `<tr>
-        <td>${r.date}</td>
-        <td><span class="badge b-${esc(r.machine)}">${esc(r.machine)}</span></td>
-        <td>${esc(r.metric)}</td>
-        <td class="num">${r.opening}</td>
-        <td class="num">${r.closing}</td>
-        <td class="num"><strong>${+(Number(r.closing) - Number(r.opening)).toFixed(2)}</strong></td>
-        <td>${esc(r.note)}</td>
-        <td><button class="btn btn-danger btn-sm" onclick="delItem('machine_counters', ${r.id})">Del</button></td>
-      </tr>`).join("")
+    ? rows.map((r) => {
+        const hasClose = r.closing !== null && r.closing !== undefined;
+        const usage = hasClose ? +(Number(r.closing) - Number(r.opening)).toFixed(2) : "-";
+        return `<tr>
+          <td>${r.date}</td>
+          <td><span class="badge b-${esc(r.machine)}">${esc(r.machine)}</span></td>
+          <td>${esc(r.metric)}</td>
+          <td class="num">${r.opening}</td>
+          <td class="num">${hasClose ? r.closing : `<span style="color:var(--amber);font-weight:600;">Pending</span>`}</td>
+          <td class="num"><strong>${usage}</strong></td>
+          <td>${esc(r.note)}</td>
+          <td style="white-space:nowrap;">
+            ${!hasClose ? `<button class="btn btn-green btn-sm" onclick="fillClosingRow('${esc(r.machine)}','${esc(r.metric)}',${r.opening})">Add Closing</button>` : ""}
+            <button class="btn btn-danger btn-sm" onclick="delItem('machine_counters', ${r.id})">Del</button>
+          </td>
+        </tr>`;
+      }).join("")
     : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No counter readings for ${d}</td></tr>`;
+}
+
+function fillClosingRow(machine, metric, opening) {
+  $("cnt-machine").value = ["Konica", "Riso", "Flex"].includes(machine) ? machine : "Konica";
+  renderCounterInputs();
+  const row = [...$("cnt-rows").querySelectorAll(".cnt-row")].find((r) => r.dataset.metric === metric);
+  if (row) {
+    row.querySelector(".cnt-open").value = opening;
+    row.querySelector(".cnt-close").focus();
+  }
 }
 
 function useLiveReading(machine, metric, val) {
@@ -1075,26 +1092,50 @@ function useLiveReading(machine, metric, val) {
 
 async function saveCounter(e) {
   e.preventDefault();
+  const d = getDate();
   const machine = $("cnt-machine").value;
   const note = $("cnt-note").value.trim();
+
+  // Fetch existing readings for this date & machine so evening closing updates morning opening
+  const existing = must(await sb.from("machine_counters").select("*").eq("date", d).eq("machine", machine));
+  const byMetric = new Map(existing.map((r) => [r.metric, r]));
+
   const toInsert = [];
+  const toUpdate = [];
+
   for (const row of $("cnt-rows").querySelectorAll(".cnt-row")) {
+    const metric = row.dataset.metric;
     const oStr = row.querySelector(".cnt-open").value;
     const cStr = row.querySelector(".cnt-close").value;
     if (oStr === "" && cStr === "") continue;
-    const opening = parseFloat(oStr) || 0;
-    const closing = parseFloat(cStr) || 0;
-    if (closing < opening) {
-      alert(`${row.dataset.metric}: Closing reading cannot be less than opening.`);
+
+    const prev = byMetric.get(metric);
+    const opening = oStr !== "" ? parseFloat(oStr) : (prev ? Number(prev.opening) : 0);
+    const closing = cStr !== "" ? parseFloat(cStr) : null;
+
+    if (closing !== null && closing < opening) {
+      alert(`${metric}: Closing reading cannot be less than opening (${opening}).`);
       return;
     }
-    toInsert.push({ date: getDate(), machine, metric: row.dataset.metric, opening, closing, note });
+
+    if (prev) {
+      toUpdate.push({ id: prev.id, opening, closing, note: note || prev.note });
+    } else {
+      toInsert.push({ date: d, machine, metric, opening, closing, note });
+    }
   }
-  if (!toInsert.length) {
-    alert("Enter at least one opening & closing reading.");
+
+  if (!toInsert.length && !toUpdate.length) {
+    alert("Enter at least one opening or closing reading.");
     return;
   }
-  must(await sb.from("machine_counters").insert(toInsert));
+  if (toInsert.length) {
+    must(await sb.from("machine_counters").insert(toInsert));
+  }
+  for (const u of toUpdate) {
+    must(await sb.from("machine_counters").update({ opening: u.opening, closing: u.closing, note: u.note }).eq("id", u.id));
+  }
+
   $("counter-form").reset();
   renderCounterInputs();
   loadCounters();
@@ -1399,7 +1440,7 @@ async function exportCSV(type) {
     downloadCSV(`expenses_${s}_to_${e}.csv`, ["id","date","category","description","amount","payment_mode"], rows);
   } else if (type === "counters") {
     const rows = must(await sb.from("machine_counters").select("id,date,machine,metric,opening,closing,note").gte("date", s).lte("date", e).order("id", { ascending: false }));
-    rows.forEach((r) => { r.usage = +(Number(r.closing) - Number(r.opening)).toFixed(2); });
+    rows.forEach((r) => { r.usage = r.closing !== null ? +(Number(r.closing) - Number(r.opening)).toFixed(2) : ""; });
     downloadCSV(`counters_${s}_to_${e}.csv`, ["id","date","machine","metric","opening","closing","usage","note"], rows);
   } else if (type === "udhar") {
     const rows = await computeUdharLedger();
